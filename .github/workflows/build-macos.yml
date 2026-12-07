@@ -36,8 +36,15 @@ jobs:
           npm ci
           if [[ "$ARCHITECTURE" == arm64 ]]; then
             rustup target add aarch64-apple-darwin
-            npm run tauri:build -- --target aarch64-apple-darwin --bundles app,dmg
+            npm run tauri:build -- --target aarch64-apple-darwin --bundles app
             bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+            staging=$(mktemp -d)
+            trap 'rm -rf "$staging"' EXIT
+            ditto "$bundle/macos/YIERBUBU.app" "$staging/YIERBUBU.app"
+            ln -s /Applications "$staging/Applications"
+            version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$staging/YIERBUBU.app/Contents/Info.plist")
+            mkdir -p "$bundle/dmg"
+            hdiutil create -volname YIERBUBU -srcfolder "$staging" -format UDZO "$bundle/dmg/YIERBUBU_${version}_aarch64.dmg"
           else
             npm run tauri:build -- --bundles app,dmg
             bundle=src-tauri/target/release/bundle
