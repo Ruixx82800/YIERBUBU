@@ -1,0 +1,50 @@
+name: Build YIERBUBU for macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/build-macos.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: Build DMG (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+          - arch: x64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Build and verify DMG
+        env:
+          ARCHITECTURE: ${{ matrix.arch }}
+        run: |
+          rustup default stable
+          npm ci
+          npm run tauri:build -- --bundles app,dmg
+          bundle=src-tauri/target/release/bundle
+          executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/macos/YIERBUBU.app/Contents/Info.plist")
+          expected="$ARCHITECTURE"
+          if [[ "$expected" == x64 ]]; then expected=x86_64; fi
+          test "$(lipo -archs "$bundle/macos/YIERBUBU.app/Contents/MacOS/$executable")" = "$expected"
+          for image in "$bundle"/dmg/*.dmg; do
+            hdiutil verify "$image"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YIERBUBU-macOS-${{ matrix.arch }}
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
