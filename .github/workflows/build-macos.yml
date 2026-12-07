@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-15
+            runner: macos-15-intel
           - arch: x64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
@@ -34,8 +34,14 @@ jobs:
         run: |
           rustup default stable
           npm ci
-          npm run tauri:build -- --bundles app,dmg
-          bundle=src-tauri/target/release/bundle
+          if [[ "$ARCHITECTURE" == arm64 ]]; then
+            rustup target add aarch64-apple-darwin
+            npm run tauri:build -- --target aarch64-apple-darwin --bundles app,dmg
+            bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          else
+            npm run tauri:build -- --bundles app,dmg
+            bundle=src-tauri/target/release/bundle
+          fi
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$bundle/macos/YIERBUBU.app/Contents/Info.plist")
           expected="$ARCHITECTURE"
           if [[ "$expected" == x64 ]]; then expected=x86_64; fi
@@ -46,5 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: YIERBUBU-macOS-${{ matrix.arch }}
-          path: src-tauri/target/release/bundle/dmg/*.dmg
+          path: |
+            src-tauri/target/release/bundle/dmg/*.dmg
+            src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
